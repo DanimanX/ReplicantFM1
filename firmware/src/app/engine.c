@@ -271,8 +271,8 @@ void engine_sound_defaults(sound_t *s)
         s->v[T_303][v][BASS303_RESO] = 100;
         s->v[T_303][v][BASS303_ENVMOD] = 85;
         s->v[T_303][v][BASS303_ACCENT] = 100;
-        s->v[T_303][v][BASS303_VOLUME] = 127;
-        s->v[T_303][v][BASS303_DRIVE] = 45;
+        s->v[T_303][v][BASS303_VOLUME] = 110;           /* (before the drive's rescaling: Volume 127, */
+        s->v[T_303][v][BASS303_DRIVE] = 110;            /* Drive 45; bass303_pre_rescale) */
         s->v[T_303][v][BASS303_DRVTYPE] = 2;
         s->v[T_MIX][PART_303A + v][MX_LEVEL] = 74;   /* the RAT makes it dense: -5 dB (square law) */
         s->v[T_MIX][PART_303A + v][MX_DLY] = v ? 60 : 80;
@@ -1058,7 +1058,7 @@ void engine_render(int32_t *out_lr, uint32_t n)
         drain();
         if (mot_on)
             motion_tick(&mot, n);
-        fxbus_set_bpm(&fx, seq_tempo(&seq));
+        fxbus_set_bpm(&fx, seq_tempo_steady(&seq));   /* (an external clock's, held steady: #51) */
         seq_advance(&seq, 0, &SINK);
         PROF_ADD(PR_SEQ, pt);
     }

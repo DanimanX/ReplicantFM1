@@ -37,6 +37,11 @@ void seq_init(seq_t *s, pattern_t *patterns)
 }
 
 float seq_tempo(const seq_t *s) { return s->ext ? s->ext_bpm : s->bpm; }
+/* An external clock's tempo, tick by tick, wanders with the clock's jitter (USB MIDI's especially), and a delay whose
+ * time followed it bent its echoes' pitch (fm1-x0x#51). The effects take it measured over whole beats (24 clocks: the
+ * jitter of the two ends only), moved only when a beat is more than 0.4 % off: a steady clock leaves it alone, a
+ * tempo change reaches it within a beat */
+float seq_tempo_steady(const seq_t *s) { return s->ext && s->ext_bpm_steady > 0.0f ? s->ext_bpm_steady : seq_tempo(s); }
 
 uint32_t seq_step_q8(const seq_t *s, int rate)
 {
@@ -372,9 +377,9 @@ static void restart(seq_t *s, uint32_t parts)
         if (!(parts >> t & 1u))
             continue;
         s->t[t].started = 0;
-        s->t[t].to_next = s->ext ? NEVER : 0;
-        s->t[t].swing_delay = 0;
-        s->t[t].ext_ticks = (uint8_t)(TICKS_PER_STEP[part_rate(s, t)] - 1);
+        s->t[t].to_next = 0;                         /* at once, on the clock too: this tick is their step 1 (a */
+        s->t[t].swing_delay = 0;                     /* NEVER here cancelled the step the tick had armed, and they */
+        s->t[t].ext_ticks = 0;                       /* played a tick after the 909 from then on: fm1-x0x#26) */
         s->t[t].bars = 0;
         s->t[t].pp_dir = 1;
     }
@@ -499,6 +504,21 @@ static void ext_ticks(seq_t *s)
             s->ext_period = s->ext_period ? s->ext_period - (s->ext_period >> 3) + (q >> 3) : q;
             s->ext_bpm = (float)FS * 60.0f * 256.0f / (24.0f * (float)s->ext_period);
         }
+        if (s->ext_since < FS) {                      /* the beat's tempo (seq_tempo_steady; two clocks in one block:
+                                                       * the second's 0 samples still count as a clock) */
+            s->ext_beat += s->ext_since;
+            if (++s->ext_nbeat >= 24) {
+                float b = s->ext_beat ? (float)FS * 60.0f / (float)s->ext_beat : 0.0f, d = b - s->ext_bpm_steady;
+                if (b > 20.0f && (s->ext_bpm_steady <= 0.0f || d > s->ext_bpm_steady * 0.004f ||
+                                  -d > s->ext_bpm_steady * 0.004f))
+                    s->ext_bpm_steady = b;
+                s->ext_beat = 0;
+                s->ext_nbeat = 0;
+            }
+        } else {                                      /* (a gap: the beat measured again from here) */
+            s->ext_beat = 0;
+            s->ext_nbeat = 0;
+        }
         s->ext_since = 0;
         if (!s->playing)
             continue;
@@ -543,6 +563,9 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
         s->ext = 1;
     else if (s->ext && s->ext_since > FS / 2u) {
         s->ext = 0;
+        s->ext_bpm_steady = 0.0f;                   /* (the next clock is measured afresh) */
+        s->ext_beat = 0;
+        s->ext_nbeat = 0;
         for (t = 0; t < NTRACKS; t++)
             if (s->playing && s->t[t].to_next == NEVER) {
                 s->t[t].to_next = 0;
@@ -551,7 +574,6 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
     }
     if (s->req_stop) {
         s->req_stop = 0;
-        s->req_start = s->req_cont = 0;
         if (s->playing)
             do_stop(s, o);
     }
@@ -614,7 +636,13 @@ void seq_advance(seq_t *s, uint32_t k, const seq_sink_t *o)
 }
 
 void seq_start(seq_t *s) { s->req_start = 1; }
-void seq_stop(seq_t *s) { s->req_stop = 1; }
+void seq_stop(seq_t *s)
+{
+    /* Cancel older requests when Stop arrives, not newer Start/Continue
+     * requests when this Stop is processed at the next audio update. */
+    s->req_start = s->req_cont = 0;
+    s->req_stop = 1;
+}
 void seq_continue(seq_t *s) { s->req_cont = 1; }
 void seq_sync(seq_t *s) { s->req_sync = 1; }
 void seq_ext_clock(seq_t *s) { s->ext_pending++; }

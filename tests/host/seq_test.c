@@ -700,6 +700,84 @@ static void test_ext_clock_and_midi_out(void)
     printf("  external clock follow + tempo, MIDI clock out: checked\n");
 }
 
+/* fm1-x0x#26: on the external clock, the parts that switch pattern with the 909 play their step 1 on the 909's tick,
+ * not a tick later (restart() had cancelled the step the tick had just armed) */
+static void test_ext_cue_together(void)
+{
+    int i, j, k, n909 = 0, late = 0;
+    uint32_t per_tick = 882;                                  /* 125 BPM: 44100*60/125/24 */
+    reset();
+    for (i = 0; i < 2; i++) {                                 /* the 909's kick and 303 A's notes on 1, 5, 9, 13 */
+        P[i].drum.hit[0][0] = 0x1111u;                        /* (ReplicantFM1 has no 808: 303 A plays its part) */
+        for (j = 0; j < 16; j += 4)
+            P[i].bass[0].step[j] = (bstep_t){36, G_NOTE};
+    }
+    for (i = 0; i < 2; i++) {
+        seq_ext_clock(&S);
+        run(per_tick);
+    }
+    seq_start(&S);
+    for (i = 0; i < 24 * 4 * 3; i++) {                       /* three bars; pattern 2 cued in the first */
+        if (i == 24)
+            seq_cue(&S, 1);
+        seq_ext_clock(&S);
+        run(per_tick);
+    }
+    CHECK(S.ppat[0] == 1 && S.ppat[TRK_BASS0] == 1, "the 909 and 303 A on pattern 2");
+    for (i = 0; (i = find(E_DRUM, 0, i)) >= 0; i++, n909++) {
+        for (j = 0, k = -1; (j = find(E_ON, 1, j)) >= 0; j++)
+            if (evs[j].t >= evs[i].t) {
+                k = j;
+                break;
+            }
+        if (k < 0 || evs[k].t != evs[i].t)
+            late++;
+    }
+    CHECK(n909 == 12 && late == 0, "ext clock, a pattern change: 303 A's notes with the 909's kicks (%d of %d late)", late, n909);
+    printf("  external clock: parts switching pattern with the 909 stay on its tick: checked\n");
+}
+
+/* fm1-x0x#51: a jittery external clock (USB MIDI's: +-1 ms a clock) moves the measured tempo clock by clock, but the
+ * effects' tempo (seq_tempo_steady) holds still, and a real tempo change reaches it within two beats */
+static void test_ext_tempo_steady(void)
+{
+    int i, moves = 0, jl = 0;
+    float first = 0.0f, prev = 0.0f, lo = 1e9f, hi = 0.0f;
+    uint32_t rng = 12345u, per_tick = 882;                     /* 125 BPM */
+    reset();
+    seq_start(&S);
+    for (i = 0; i < 24 * 16; i++) {                          /* four bars */
+        int j;
+        rng = rng * 1664525u + 1013904223u;
+        j = (int)(rng >> 16) % 89 - 44;                       /* each clock +-44 samples (+-1 ms) off its grid time */
+        seq_ext_clock(&S);
+        run((uint32_t)((int)per_tick + j - jl));
+        jl = j;
+        if (i >= 48) {                                       /* (after the first beats) */
+            float t = seq_tempo_steady(&S);
+            if (i == 48)
+                first = prev = t;
+            moves += t != prev;
+            prev = t;
+            lo = S.ext_bpm < lo ? S.ext_bpm : lo;
+            hi = S.ext_bpm > hi ? S.ext_bpm : hi;
+        }
+    }
+    CHECK(first > 124.4f && first < 125.6f, "the steady tempo %.2f, want 125", (double)first);
+    CHECK(moves == 0, "a jittery clock (the tick-by-tick tempo %.1f..%.1f): the steady tempo moved %d times",
+          (double)lo, (double)hi, moves);
+    per_tick = 848;                                           /* 130 BPM: 44100*60/130/24 */
+    for (i = 0; i < 48; i++) {
+        seq_ext_clock(&S);
+        run(per_tick);
+    }
+    CHECK(seq_tempo_steady(&S) > 129.4f && seq_tempo_steady(&S) < 130.6f, "a change to 130: the steady tempo %.2f two beats on",
+          (double)seq_tempo_steady(&S));
+    run(44100);                                               /* clock gone: the internal tempo */
+    CHECK(S.ext == 0 && seq_tempo_steady(&S) == S.bpm, "internal again: the steady tempo is the internal one");
+    printf("  external clock: a steady tempo for the effects (the clock's tempo %.1f..%.1f): checked\n", (double)lo, (double)hi);
+}
+
 static void test_break_clock(void)
 {
     int i, k;
@@ -774,6 +852,28 @@ static void test_tb3po_matches_reference(void)
 }
 #endif
 
+/* A host seek can deliver Stop and Continue before the next audio update. */
+static void test_transport_batch(void)
+{
+    reset();
+    seq_start(&S); seq_advance(&S, 0, &SINK);
+    seq_stop(&S); seq_continue(&S); seq_advance(&S, 0, &SINK);
+    CHECK(S.playing, "Continue after Stop in one batch must survive Stop cleanup");
+    seq_continue(&S); seq_stop(&S); seq_advance(&S, 0, &SINK);
+    CHECK(!S.playing, "Stop after Continue in one batch must stop");
+    seq_stop(&S); seq_start(&S); seq_advance(&S, 0, &SINK);
+    CHECK(S.playing, "Start after Stop in one batch must survive Stop cleanup");
+    seq_start(&S); seq_stop(&S); seq_advance(&S, 0, &SINK);
+    CHECK(!S.playing, "Stop after Start in one batch must stop");
+    seq_continue(&S); seq_stop(&S); seq_continue(&S); seq_advance(&S, 0, &SINK);
+    CHECK(S.playing, "The latest Continue must survive an intervening Stop");
+    seq_stop(&S); seq_advance(&S, 0, &SINK);
+    CHECK(!S.playing, "Standalone Stop must stop");
+    seq_continue(&S); seq_advance(&S, 0, &SINK);
+    CHECK(S.playing, "Continue after a processed Stop must resume");
+    printf("  batched transport ordering: checked\n");
+}
+
 int main(void)
 {
     test_drum_timing();
@@ -787,7 +887,10 @@ int main(void)
     test_part_cue();
     test_song();
     test_ext_clock_and_midi_out();
+    test_ext_cue_together();
+    test_ext_tempo_steady();
     test_break_clock();
+    test_transport_batch();
 #ifdef REF_TB3PO
     test_tb3po_matches_reference();
 #endif

@@ -10,6 +10,7 @@
  *   wait MS                      run the device for MS milliseconds
  *   press BTN | release BTN | tap BTN     (BTN: FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC OCT- OCT+)
  *   key K down|up | tapkey K     (K: 0..26 = F3..G5, or w0..w15 white keys, b0..b10 black keys)
+ *   slowtap K                    a 60 ms tap of key K whose release the UI sees 400 ms late (a long frame)
  *   turn ENC N [MS]              (ENC: SELECT ALGO PRESET K1 K2 K3 K4; N detents, signed, MS apart, 80 = slow)
  *   spin ENC N                   N detents at once (1 ms), exactly N (no knob acceleration)
  *   master N                     MASTER pot 0..4096
@@ -95,6 +96,25 @@ static uint32_t lit_btn, lit_keys, dim_keys;
 uint32_t plat_ms(void) { return now_ms; }
 uint32_t plat_buttons(void) { return held_btn; }
 uint32_t plat_keys(void) { return held_keys; }
+static uint32_t key_dn[NKEYS], key_len[NKEYS];   /* the keys' press and release times, as the FM-1's scan stamps them */
+static void set_keys(uint32_t keys)
+{
+    uint32_t ch = keys ^ held_keys;
+    for (int k = 0; k < NKEYS; k++)
+        if (ch >> k & 1u) {
+            if (keys >> k & 1u)
+                key_dn[k] = now_ms;
+            else
+                key_len[k] = now_ms - key_dn[k];
+        }
+    held_keys = keys;
+}
+uint32_t plat_key_tap_ms(int k)
+{
+    if (k < 0 || k >= NKEYS)
+        return 0xFFFFu;
+    return held_keys >> k & 1u ? now_ms - key_dn[k] : key_len[k];
+}
 int32_t plat_enc(int role)
 {
     int32_t v = enc_acc[role];
@@ -903,6 +923,15 @@ static int expect(const char *what, const char *val)
         got = help_fits();
     else if (!strcmp(what, "rec"))
         got = ui.rec;
+    else if (!strcmp(what, "liststale")) {        /* the open list's rows for a drum track not the one picked */
+        int i, t = T_909;
+        got = 0;
+        for (i = 0; ui.overlay == O_LIST && i < ui.list_n; i++)
+            if (list_rows[i].kind == R_ENG && list_rows[i].a == t && list_rows[i].b < NDRUM &&
+                list_rows[i].b != ui.sel[ui.part])
+                got++;
+    } else if (!strcmp(what, "listsel"))          /* the open list's selected row, -1 no list */
+        got = ui.overlay == O_LIST ? ui.list_sel : -1;
     else if (!strcmp(what, "sel"))                  /* the selected track of the part on screen */
         got = ui.sel[ui.part];
     else if (!strncmp(what, "knobdef", 7)) {        /* knobdefK: knob K (1-4) on this page at its power-on value */
@@ -960,6 +989,10 @@ static int expect(const char *what, const char *val)
         int b, s;
         sscanf(what, "gate%d.%d", &b, &s);
         got = bstep_gate(&proj.pat[seq.ppat[PART_303A + b]].bass[b].step[s]);
+    } else if (!strncmp(what, "slide", 5)) {       /* slideB.S: 303 B step S slides into the next */
+        int b, s;
+        sscanf(what, "slide%d.%d", &b, &s);
+        got = (proj.pat[seq.ppat[PART_303A + b]].bass[b].step[s].flags & BS_SLIDE) != 0;
     } else if (!strncmp(what, "note", 4)) {
         int b, s;
         sscanf(what, "note%d.%d", &b, &s);
@@ -1050,18 +1083,26 @@ int main(int argc, char **argv)
             if (cmd[0] != 'p')
                 held_btn &= ~(1u << i);
             run_ms(cmd[0] == 't' ? 40 : 2);
-        } else if (!strcmp(cmd, "key") || !strcmp(cmd, "tapkey")) {
+        } else if (!strcmp(cmd, "key") || !strcmp(cmd, "tapkey") || !strcmp(cmd, "slowtap")) {
             int k = key_of(a);
             if (cmd[0] == 't') {
-                held_keys |= 1u << k;
+                set_keys(held_keys | 1u << k);
                 run_ms(60);
-                held_keys &= ~(1u << k);
+                set_keys(held_keys & ~(1u << k));
+                run_ms(30);
+            } else if (cmd[0] == 's') {                  /* a 60 ms tap whose release the UI sees 400 ms late (a long
+                                                           * frame or a flash write between) */
+                set_keys(held_keys | 1u << k);
+                run_ms(2);
+                now_ms += 60;
+                set_keys(held_keys & ~(1u << k));
+                now_ms += 400;
                 run_ms(30);
             } else {
                 if (!strcmp(b, "down"))
-                    held_keys |= 1u << k;
+                    set_keys(held_keys | 1u << k);
                 else
-                    held_keys &= ~(1u << k);
+                    set_keys(held_keys & ~(1u << k));
                 run_ms(2);
             }
         } else if (!strcmp(cmd, "turn")) {
