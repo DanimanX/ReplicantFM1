@@ -208,7 +208,7 @@ Web companion tools are also available:
 ### 2. Command Line Installer (Python)
 If you prefer flashing locally:
 ```bash
-python3 tools/fm1_install.py ReplicantFM1-2.0.0.fwsc
+python3 tools/fm1_install.py ReplicantFM1-2.1.0.fwsc
 ```
 
 ---

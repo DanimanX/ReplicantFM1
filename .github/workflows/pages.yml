@@ -38,7 +38,7 @@ jobs:
           echo "publishing $PKG"
 
       - name: Build the site
-        run: python3 tools/make_pages.py "${{ steps.pkg.outputs.file }}" "2.0.0" site
+        run: python3 tools/make_pages.py "${{ steps.pkg.outputs.file }}" "2.1.0" site
 
       - name: Verify site contents
         run: |
