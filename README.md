@@ -3,6 +3,9 @@
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 [![Hardware: M-VAVE FM-1](https://img.shields.io/badge/hardware-M--VAVE%20FM--1-black.svg)](https://www.m-vave.com/product?id=fm-1)
 [![Install: browser installer](https://img.shields.io/badge/install-browser%20installer-6cf260.svg)](https://danimanx.github.io/ReplicantFM1/)
+[![Follow @DanimanX on X](https://img.shields.io/badge/follow-%40DanimanX-000000.svg?logo=x&logoColor=white)](https://x.com/DanimanX)
+
+**Follow [@DanimanX](https://x.com/DanimanX) on X** for news, demos and new releases. Bug reports and ideas are welcome in [GitHub Issues](https://github.com/DanimanX/ReplicantFM1/issues).
 
 **ReplicantFM1** turns the M-VAVE FM-1 into an acid, techno, and big-beat groovebox: an authentic **TR-909** drum machine, a modelled **Roland SH-101** monophonic synthesizer, dual **TB-303** acid basslines (303A & 303B) powered by the **TB-3PO** generative algorithm, and a real-time sliced **breakbeat player**, all performing simultaneously in stereo.
 
@@ -18,7 +21,9 @@ Over USB, the FM-1 acts as a class-compliant MIDI controller/interface and a 24-
 
 ## Video Demo
 
-🎬 **[Watch the Blade Acid Techno Demo Video (MP4)](replicant_fm1_hard_techno_promo.mp4)** *(148 BPM, 52s)*: showcasing the iconic Pump Panel Blade Acid 303 theme with Devilfish RAT distortion, screaming dual TB-303s, hard TR-909 kick punch, Roland SH-101 sub-bass, real-time breakbeat slicer, tape delay, and Master Pump sidechain compressor in the signature VIRUS toxic green interface.
+🎬 **[Watch the v2.1 "Blood Rave Acid" Demo Video (MP4)](replicant_fm1_v21_blood_rave_acid.mp4)** *(135 BPM, 57s)*: a Blade-style acid techno track played by the firmware's own engines, with the FM-1's screen captured beat by beat. It shows what's new in 2.1: the rebuilt 303 drive swept live on the RAT, long notes on the 303s, and the tighter timing, ending in an all-engines drop.
+
+Previous demo: [Blade Acid Techno, v2.0 (148 BPM)](replicant_fm1_hard_techno_promo.mp4).
 
 ---
 
@@ -221,6 +226,7 @@ python3 tools/fm1_install.py ReplicantFM1-2.1.0.fwsc
 - **Open303**: Robin Schmidt (MIT licence) with devilfish extensions from schwung-303.
 - **TB-3PO**: Generative line generator from [schwung-tb3po](https://github.com/charlesvestal/schwung-tb3po).
 - **Breakbeat Engine**: Ported from BB Gen by mestela.
+- **X0X Groovebox Base**: Forked from [fm1-x0x](https://github.com/charlesvestal/fm1-x0x) by Charles Vestal (GPL-3.0); synced with v1.3.1 in ReplicantFM1 2.1.
 - **Platform & Hardware Abstraction**: Derived from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments).
 - **Dual-Core Boot Architecture**: Based on research by [Melodee](https://github.com/keremimo/melodee) (keremimo) and [Jangada](https://github.com/zednaked/jangada) (zednaked).
 - **Fonts**: Barlow Semi Condensed and Terminus (SIL Open Font License 1.1).
