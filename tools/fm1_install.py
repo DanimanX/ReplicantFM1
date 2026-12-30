@@ -9,7 +9,8 @@ step 2, the loader reads the whole package and writes it. In both steps the
 device asks (SysEx read requests on the logical image) and we answer. Then
 the FM-1 restarts and the installed identity is checked.
 
-  fm1_install.py PACKAGE.fwsc [--port NAME] [--yes] [--force]
+  fm1_install.py PACKAGE.fwsc [--port NAME] [--yes] [--force] [--sha256 HASH]
+  fm1_install.py PACKAGE.fwsc --check-package --sha256 HASH
   fm1_install.py --info [--port NAME]
 
 If the FM-1 is still in update mode (an earlier install was cut off), the
@@ -20,6 +21,7 @@ Exit codes: 0 done, 1 cancelled or other error, 2 bad arguments or package,
 loader / no restart), 6 wrong model, or another identity after the install.
 """
 import argparse
+import hashlib
 import queue
 import re
 import sys
@@ -383,11 +385,18 @@ class Updater:
 
 # ------------------------------------------------------------------- CLI ---
 
-def load_package(path, force):
+def load_package(path, force, expected_sha256=None):
     try:
-        raw = open(path, "rb").read()
+        with open(path, "rb") as f:
+            raw = f.read()
     except OSError as e:
         raise InstallError("badpkg", f"cannot read {path}: {e.strerror}")
+    if expected_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+            raise InstallError("badpkg", "--sha256 expects 64 hexadecimal digits")
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != expected_sha256.lower():
+            raise InstallError("badpkg", f"{path}: SHA-256 mismatch (expected {expected_sha256.lower()}, got {digest})")
     product = product_of(raw)
     if not re.fullmatch(r"[^_]+_\d+", product):
         raise InstallError("badpkg", f"{path}: not an FM-1 package (identity {product!r})")
@@ -439,8 +448,10 @@ def run(a, backend, out, ask):
         mode = "update loader (update not finished)" if dev.id.loader else "running"
         print(f"{dev.id.text}  [{mode}]  port: {dev.name}", file=out)
         return 0
-    product, image = load_package(a.package, a.force)
+    product, image = load_package(a.package, a.force, a.sha256)
     print(f"package: {product}  ({a.package})", file=out)
+    if a.sha256 is not None:
+        print(f"SHA-256 verified ({a.sha256.lower()})", file=out)
     dev = up.find()
     if not dev:
         raise not_found(up)
@@ -468,14 +479,25 @@ def ask_tty(prompt):
 def main(argv=None, backend=None, out=sys.stdout, ask=ask_tty):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("package", nargs="?", help="Felucca package (.fwsc)")
-    ap.add_argument("--info", action="store_true", help="print the identity of the connected FM-1")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--info", action="store_true", help="print the identity of the connected FM-1")
+    mode.add_argument("--check-package", action="store_true", help="verify a package against --sha256 without using MIDI")
     ap.add_argument("--port", metavar="NAME", help="MIDI port to use (part of its name)")
     ap.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     ap.add_argument("--force", action="store_true", help="install a package without the Felucca loader marker")
+    ap.add_argument("--sha256", metavar="HASH", help="require the package's SHA-256 to match this hexadecimal digest")
     a = ap.parse_args(argv)
     if bool(a.info) == bool(a.package):
         ap.error("give a PACKAGE.fwsc or --info")
+    if a.info and a.sha256 is not None:
+        ap.error("--sha256 requires a PACKAGE.fwsc")
+    if a.check_package and a.sha256 is None:
+        ap.error("--check-package requires --sha256")
     try:
+        if a.check_package:
+            product, _ = load_package(a.package, a.force, a.sha256)
+            print(f"{product}: SHA-256 verified ({a.sha256.lower()})", file=out)
+            return 0
         if backend is None:
             try:
                 backend = MidoBackend()
