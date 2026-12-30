@@ -7,6 +7,7 @@ then "device asks, host answers" reads of the logical image. Run from the repo r
   python3 tests/install_test.py
 Also checks logical_image/product_of against web/fm1pkg.js (needs node and
 build/x0x.fwsc, skipped otherwise)."""
+import hashlib
 import io
 import queue
 import shutil
@@ -305,6 +306,37 @@ def errors():
     ok(rc == 2, "missing file -> exit 2")
 
 
+def sha256_checks():
+    raw = package()
+    expected = hashlib.sha256(raw).hexdigest()
+    p = pkgfile("verified.fwsc", raw)
+    altered = bytearray(raw)
+    altered[0x1000] ^= 1       # changes data without changing the identity or the loader marker
+    damaged = pkgfile("damaged.fwsc", altered)
+
+    dev = FakeFM1(I.logical_image(raw))
+    rc, out, err = cli([p, "--sha256", expected.upper(), "--yes"], dev)
+    ok(rc == 0 and dev.bad == 0 and dev.upgrades == 2 and "SHA-256 verified" in out,
+       "install: matching SHA-256 (uppercase accepted)")
+
+    dev = FakeFM1(I.logical_image(raw))
+    rc, out, err = cli([damaged, "--sha256", expected, "--force", "--yes"], dev)
+    ok(rc == 2 and "SHA-256 mismatch" in err and not dev.links and not dev.sent,
+       "changed package: exit 2 before any MIDI port is opened, even with --force")
+
+    dev = FakeFM1(I.logical_image(raw))
+    rc, out, err = cli([p, "--sha256", "g" * 64, "--yes"], dev)
+    ok(rc == 2 and "64 hexadecimal digits" in err and not dev.links and not dev.sent,
+       "malformed SHA-256: exit 2 before MIDI")
+
+    # A plain object has no MIDI backend methods; the offline check must not use it.
+    rc, out, err = cli([p, "--check-package", "--sha256", expected], object())
+    ok(rc == 0 and "FM-1_900: SHA-256 verified" in out and expected in out,
+       "--check-package: validates a package without touching MIDI")
+    rc, out, err = cli([damaged, "--check-package", "--sha256", expected], object())
+    ok(rc == 2 and "SHA-256 mismatch" in err, "--check-package: changed data rejected offline")
+
+
 def against_js():
     clean = ROOT / "build/x0x.fwsc"
     if not shutil.which("node") or not clean.exists():
@@ -323,6 +355,7 @@ def against_js():
 wire()
 installs()
 errors()
+sha256_checks()
 against_js()
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"INSTALL TESTS FAILED ({failed})" if failed else "install tests passed")

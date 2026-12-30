@@ -216,6 +216,15 @@ If you prefer flashing locally:
 python3 tools/fm1_install.py ReplicantFM1-2.1.0.fwsc
 ```
 
+To check a downloaded package against the SHA-256 in the release notes before opening a MIDI port, run:
+
+```bash
+python3 tools/fm1_install.py ReplicantFM1-2.1.0.fwsc --check-package \
+  --sha256 7ea491f7ba408106060a5e4afa89c87b93fdfd0dbd22e46da8ce2ba922b67fee
+```
+
+This also works without the FM-1 or the MIDI Python libraries installed. Remove `--check-package` to install with the same checksum check. The checksum must be from the matching release. A copy that differs from the published checksum is rejected before any MIDI port is opened.
+
 ---
 
 ## Credits & Licensing
