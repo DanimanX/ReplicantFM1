@@ -89,3 +89,25 @@ reboot
 expect hit0.0.31 1
 expect sound0.1.4 105
 expect songlen 2
+# Edit the restored format 1 project and let autosave pack it. Keep the song and lane.
+fillrandom 11
+snapproj
+wait 5000
+expect dirty 0
+expect mempct >30
+expect store_writes 14
+reboot
+expect projsame 1
+expect songbar2.0 16
+expect laneval0.1.4.5 105
+# Cut the next autosave between stream objects. Recover the last complete patterns.
+fillrandom 12
+expect projsame 0
+tearsave 1
+wait 25000
+expect dirty 1
+expect store_writes 15
+reboot
+expect projsame 1
+expect songbar2.0 16
+expect laneval0.1.4.5 105
