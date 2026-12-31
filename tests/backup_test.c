@@ -391,6 +391,34 @@ int main(int argc, char **argv)
         snap(&now);
         check("a byte changed (payload, record, head, tail): refused, nothing changed", all && same(&now, &set_b));
     }
+    {   /* A short file with a correct transfer CRC. No read error or byte flip. */
+        uint32_t full = img_n, pos = BU_HEAD, cuts[2 * BU_NOBJ + 5], count = 0;
+        int all = 1;
+        cuts[count++] = BU_HEAD - 1;
+        for (uint32_t i = 0; i < BU_NOBJ; i++) {
+            pos += BU_REC;
+            cuts[count++] = pos - 1;
+            if (set_a.n[i] > 0) {
+                pos += (uint32_t)set_a.n[i];
+                cuts[count++] = pos - 1;
+            }
+        }
+        for (uint32_t i = 1; i <= 4; i++)
+            cuts[count++] = full - i;
+        for (uint32_t j = 0; j < count; j++) {
+            img_n = cuts[j];
+            asks = reloads = 0;
+            rc = restore();
+            int boot = rs_boot();
+            snap(&now);
+            if (!rc || asks || reloads || boot != 0 || !same(&now, &set_b) || !panel_same()) {
+                printf("short backup at %u bytes: rc %d, asks %d, reloads %d\n", img_n, rc, asks, reloads);
+                all = 0;
+            }
+        }
+        img_n = full;
+        check("short files: no question, no pending restore, set B intact", all);
+    }
     rc = restore_rx(img_n + 4, bu_crc(0, img, img_n), 0);
     snap(&now);
     check("a wrong length: refused, nothing changed", rc != 0 && same(&now, &set_b));

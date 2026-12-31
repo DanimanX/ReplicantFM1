@@ -8,6 +8,7 @@
 #include <stdlib.h>
 
 static uint8_t nor[0x100000];
+static uint32_t partial;             /* bytes written in the failed page program */
 static int fail_after = -1;            /* torn-write injection: stop after N programs */
 
 static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
@@ -16,17 +17,18 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)
 {
     const uint8_t *s = src;
     uint32_t i;
-    if (fail_after == 0)
-        return -9;
-    if (fail_after > 0)
-        fail_after--;
+    int torn = fail_after == 0;
     if ((off & 0xFFu) + n > 256u) {
         printf("page wrap at %#x\n", off);
         exit(1);
     }
+    if (fail_after > 0)
+        fail_after--;
+    if (torn && partial < n)
+        n = partial;
     for (i = 0; i < n; i++)
         nor[off + i] &= s[i];
-    return 0;
+    return torn ? -9 : 0;
 }
 #include "../firmware/src/app/plat.h"     /* X0X: the object map */
 #include "../firmware/src/storage.c"
@@ -63,6 +65,21 @@ int main(void)
     fail_after = -1;
     n = st_load(OBJ_PROJECT0, got, sizeof got);
     bad += check("header not written keeps B", n == (int)sizeof b && !memcmp(got, b, sizeof b));
+    {   /* Cut inside the commit header, after all payload pages. */
+        int ok = 1;
+        for (partial = 1; partial < sizeof(st_hdr_t); partial++) {
+            fail_after = 3;
+            int rc = st_save(OBJ_PROJECT0, a, sizeof a);
+            fail_after = -1;
+            n = st_load(OBJ_PROJECT0, got, sizeof got);
+            if (rc != -9 || n != (int)sizeof b || memcmp(got, b, sizeof b)) {
+                printf("unexpected result after %u header bytes\n", partial);
+                ok = 0;
+            }
+        }
+        partial = 0;
+        bad += check("every partial header keeps B for this save", ok);
+    }
     bad += check("save A again", st_save(OBJ_PROJECT0, a, sizeof a) == 0);
     n = st_load(OBJ_PROJECT0, got, sizeof got);
     bad += check("load returns A", n == (int)sizeof a && !memcmp(got, a, sizeof a));
