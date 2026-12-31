@@ -201,10 +201,10 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
     const r = await fetch(meta.pkg);
     if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
     const pkg = new Uint8Array(await r.arrayBuffer());
-    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    if (productOf(pkg) !== meta.product || await packageSHA256(pkg) !== meta.sha256) { sayK("badpkg"); return; }
     image = logicalImage(pkg);
     say(`ReplicantFM1 ${meta.version}`);
-    $("go").disabled = false;
+    $("go").disabled = writing;
   } catch (e) { sayK("loadfail", e.message); }
 })();
 
@@ -223,7 +223,7 @@ $("stockfile").addEventListener("change", async (e) => {
   if (!f) return;
   try {
     const raw = new Uint8Array(await f.arrayBuffer());
-    const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const hex = await packageSHA256(raw);
     if (!STOCK[hex]) { sayK("stockbad"); return; }
     stock = { image: logicalImage(raw), product: productOf(raw) };
     $("stockgo").disabled = writing;
@@ -269,7 +269,7 @@ async function run(img, product, isStock) {
   $("stockgo").disabled = !stock;
 }
 
-$("go").addEventListener("click", () => run(image, meta.product, false));
+$("go").addEventListener("click", () => { if (image) run(image, meta.product, false); });
 $("stockgo").addEventListener("click", () => { if (stock) run(stock.image, stock.product, true); });
 </script>
 </body>

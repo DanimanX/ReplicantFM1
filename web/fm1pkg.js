@@ -6,6 +6,12 @@
 
 const BLOCKS = 20, BLK = 0x30, KEEP = 0x2F;
 
+// Hash the full file, including the product markers.
+export async function packageSHA256(raw) {
+  const digest = await crypto.subtle.digest("SHA-256", raw);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 // the package identity ("FM-1_904"): one marker byte after each of the first 20 blocks
 export function productOf(fwsc) {
   if (fwsc.length < BLOCKS * BLK) throw new Error("not an FM-1 package (too short)");
