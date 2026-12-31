@@ -14,6 +14,7 @@
 
   tools/make_pages.py build/x0x-2.0.0.fwsc 2.0.0 OUT_DIR
 """
+import hashlib
 import html
 import json
 import re
@@ -146,7 +147,8 @@ def main(pkg, version, out):
     page = (SRC / "web" / "x0x_installer.html").read_text(encoding="utf-8")
     lib = strip_module((SRC / "web" / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
         strip_module((SRC / "web" / "fm1ota.js").read_text(encoding="utf-8"))
-    meta = json.dumps({"version": version, "product": product, "pkg": "../firmware/" + name})
+    meta = json.dumps({"version": version, "product": product, "pkg": "../firmware/" + name,
+                       "sha256": hashlib.sha256(raw).hexdigest()})
     for mark in ("/*LIB*/", "/*META*/"):
         if page.count(mark) != 1:
             raise SystemExit(f"x0x_installer.html must contain {mark} once")

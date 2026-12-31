@@ -83,6 +83,7 @@ if command -v node >/dev/null 2>&1; then
     # the web installer's handshake (web/fm1ota.js): an X0X that answers M-UPGRADE 3.11's query short and its whole
     # identity to the one with 01, older builds, M-VAVE's firmware, the loader
     run installer-hs node tests/host/installer_hs_test.mjs
+    run installer-package node tests/host/installer_package_test.mjs
 fi
 # the M-UPGRADE handshake (firmware/src/ota.c): a release's identity cut to NAME_ and three digits for the plain
 # query (M-UPGRADE 3.11), the whole one for the query with body 01; a dev build's; the update loader's, whole

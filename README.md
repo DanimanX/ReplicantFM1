@@ -205,6 +205,9 @@ tests/run_tests.sh
 2. Connect the M-VAVE FM-1 to your computer using a USB data cable.
 3. Click **Install**. The page transmits the package directly over USB-MIDI and flashes the device.
 
+Before enabling **Install**, the browser checks the full package against the SHA-256 stored in the page.
+This detects damaged or stale downloads. It does not authenticate the page itself.
+
 Web companion tools are also available:
 - **[Backup & Restore Tool](https://danimanx.github.io/ReplicantFM1/backup/)**: Save and restore full device projects.
 - **[Break Loop Uploader](https://danimanx.github.io/ReplicantFM1/breaks/)**: Upload custom breakbeat WAV loops.
